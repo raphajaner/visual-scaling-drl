@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HIGHER RESOLUTION // Visual Scaling in Deep RL</title>
+<meta name="description" content="Interactive companion to the TMLR 2026 paper 'Higher Resolution, Better Generalization: Unlocking Visual Scaling in Deep Reinforcement Learning' by Trumpp, Çağatan, Akgün, and Caccamo.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://raphajaner.github.io/visual-scaling-drl/">
+<meta property="og:title" content="Higher Resolution, Better Generalization">
+<meta property="og:description" content="How observation resolution affects performance and parameter count for the Impala and Impoola encoders on Procgen-HD.">
+<meta property="og:image" content="https://raphajaner.github.io/visual-scaling-drl/static/images/teaser.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2305060f'/%3E%3Cpolygon points='16,4 28,16 16,28 4,16' fill='%2322e3ff'/%3E%3Cpolygon points='16,10 22,16 16,22 10,16' fill='%2305060f'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#05060f;
+    --bg2:#0b0e22;
+    --panel:#0d1130;
+    --panel-line:#232a5c;
+    --ink:#e9ecff;
+    --dim:#8a90c8;
+    --cyan:#22e3ff;
+    --blue:#3d7bff;      /* Impoola */
+    --orange:#ff9a1f;    /* Impala */
+    --magenta:#ff3bd4;
+    --green:#38ff9c;
+    --yellow:#ffe14d;
+    --red:#ff4d6d;
+    --glow-cyan:0 0 12px rgba(34,227,255,.6);
+  }
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg);color:var(--ink);
+    font-family:'Inter',system-ui,sans-serif;
+    line-height:1.6;overflow-x:hidden;
+    background-image:
+      radial-gradient(circle at 20% -10%,rgba(61,123,255,.12),transparent 45%),
+      radial-gradient(circle at 85% 5%,rgba(255,59,212,.10),transparent 40%);
+  }
+  /* CRT scanline overlay */
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:9999;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0,rgba(0,0,0,.16) 1px,transparent 1px,transparent 3px);
+    mix-blend-mode:multiply;opacity:.55;
+  }
+  #stars{position:fixed;inset:0;z-index:0;pointer-events:none}
+  main{position:relative;z-index:1}
+
+  /* ---------- FIXED TOP BAR ---------- */
+  #topbar{position:fixed;top:0;left:0;right:0;z-index:600;
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+    padding:9px 22px;background:rgba(5,6,15,.88);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--panel-line);}
+  #topbar .brand{font-family:'Press Start 2P',monospace;font-size:10px;color:var(--cyan);
+    text-shadow:0 0 8px rgba(34,227,255,.4);white-space:nowrap}
+  #topbar .navlinks{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+  #topbar a.navlink{font-family:'Press Start 2P',monospace;font-size:8px;color:var(--dim);
+    padding:7px 9px;border-radius:5px;border:1px solid transparent;transition:.12s;white-space:nowrap}
+  #topbar a.navlink:hover{color:var(--ink);text-decoration:none;border-color:var(--panel-line)}
+  #topbar a.navlink.active{color:#03121a;background:var(--cyan);border-color:var(--cyan);box-shadow:var(--glow-cyan)}
+  section{scroll-margin-top:58px}
+  @media(max-width:640px){ #topbar .brand{display:none} #topbar{justify-content:center} }
+
+  a{color:var(--cyan);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .pixel{font-family:'Press Start 2P',monospace;letter-spacing:.02em;line-height:1.5}
+  .mono{font-family:'VT323',monospace}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+
+  /* ---------- HERO ---------- */
+  header.hero{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:80px 20px 60px;position:relative;scroll-snap-align:start}
+  .badge{font-family:'Press Start 2P',monospace;font-size:10px;color:var(--cyan);border:1px solid var(--cyan);
+    padding:8px 14px;border-radius:4px;box-shadow:var(--glow-cyan);text-shadow:var(--glow-cyan);margin-bottom:34px;
+    animation:flicker 4s infinite}
+  @keyframes flicker{0%,97%,100%{opacity:1}98%{opacity:.4}99%{opacity:.85}}
+  h1.title{font-family:'Press Start 2P',monospace;font-size:clamp(20px,4.6vw,44px);line-height:1.35;
+    color:#fff;text-shadow:0 0 8px var(--cyan),0 0 22px rgba(61,123,255,.7);margin-bottom:8px}
+  h1.title .l2{color:var(--yellow);text-shadow:0 0 8px var(--yellow),0 0 22px rgba(255,154,31,.6);display:block;margin-top:14px}
+  .subtitle{font-family:'VT323',monospace;font-size:clamp(20px,3vw,30px);color:var(--dim);margin-top:22px;letter-spacing:.04em}
+  .subtitle .hl{color:var(--cyan)}
+  .authors{margin-top:26px;font-family:'VT323',monospace;font-size:22px;color:var(--ink);letter-spacing:.03em}
+  .authors a{color:var(--ink)}.authors a:hover{color:var(--cyan)}
+  .star{color:var(--magenta)}
+  .affil{margin-top:6px;font-family:'VT323',monospace;font-size:18px;color:var(--dim)}
+  .btns{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-top:38px}
+  .arcbtn{font-family:'Press Start 2P',monospace;font-size:11px;padding:14px 18px;border-radius:6px;
+    background:var(--panel);color:var(--ink);border:2px solid var(--panel-line);
+    display:inline-flex;align-items:center;gap:9px;transition:.14s;cursor:pointer}
+  .arcbtn:hover{text-decoration:none;transform:translateY(-3px);border-color:var(--cyan);box-shadow:var(--glow-cyan);color:#fff}
+  .arcbtn.primary{background:linear-gradient(180deg,#2748d8,#1a2fa0);border-color:#5a78ff}
+  .arcbtn.primary:hover{border-color:#9fb4ff}
+  .arcbtn svg{width:15px;height:15px;fill:currentColor}
+  .scrollcue{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);font-family:'Press Start 2P';font-size:9px;color:var(--dim);animation:bob 1.6s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(6px)}}
+
+  /* ---------- SECTION SHELL ---------- */
+  section{position:relative;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:48px 0 0;scroll-snap-align:start}
+  .kick{font-family:'Press Start 2P',monospace;font-size:9px;color:var(--magenta);text-shadow:0 0 10px rgba(255,59,212,.5);text-align:center;margin-bottom:8px}
+  h2.sec{font-family:'Press Start 2P',monospace;font-size:clamp(15px,2.4vw,24px);text-align:center;color:#fff;
+    text-shadow:0 0 8px var(--cyan);line-height:1.5;margin-bottom:12px}
+  .sec-intro{max-width:720px;margin:0 auto;text-align:center;color:var(--dim);font-size:16.5px}
+  .sec-intro b{color:var(--ink)}
+  .divider{display:none}
+
+  /* ---------- ARCADE PANEL ---------- */
+  .panel{background:linear-gradient(180deg,var(--panel),#080b22);border:2px solid var(--panel-line);border-radius:12px;
+    box-shadow:0 0 0 1px rgba(0,0,0,.4),inset 0 0 40px rgba(10,14,45,.6)}
+
+  /* ---------- RESOLUTION DIAL ---------- */
+  .dial-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:22px;align-items:center}
+  .screen-wrap{padding:12px}
+  .crt{position:relative;background:#000;border:3px solid #1c2358;border-radius:12px;overflow:hidden;max-width:380px;margin:0 auto;box-shadow:inset 0 0 60px rgba(0,0,0,.9),0 0 30px rgba(34,227,255,.15)}
+  .crt::after{content:"";position:absolute;inset:0;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0,rgba(0,0,0,.28) 1px,transparent 1px,transparent 3px);z-index:3}
+  .crt::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;
+    background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.5))}
+  #dialImg{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;image-rendering:pixelated;transition:opacity .12s}
+  .screen-tag{position:absolute;top:10px;left:12px;z-index:4;font-family:'Press Start 2P';font-size:10px;color:var(--cyan);text-shadow:0 0 6px #000,0 0 12px var(--cyan)}
+  .screen-res{position:absolute;bottom:10px;right:12px;z-index:4;font-family:'Press Start 2P';font-size:14px;color:var(--yellow);text-shadow:0 0 6px #000}
+  .dial-caption{font-family:'VT323',monospace;font-size:18px;color:var(--ink);margin-top:12px;min-height:auto;
+    border-left:3px solid var(--magenta);padding-left:12px;line-height:1.2}
+
+  .controls{padding:18px 20px 20px;display:flex;flex-direction:column;gap:15px}
+  .ctl-label{font-family:'Press Start 2P';font-size:9px;color:var(--dim);margin-bottom:8px;display:block}
+  .slider-row input[type=range]{-webkit-appearance:none;width:100%;height:8px;border-radius:6px;
+    background:linear-gradient(90deg,#3a2a10,#3a2a10);outline:none;position:relative}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#7ff6ff,#22e3ff 60%,#0c8aa8);cursor:pointer;border:2px solid #eafcff;box-shadow:var(--glow-cyan)}
+  input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#22e3ff;cursor:pointer;border:2px solid #eafcff;box-shadow:var(--glow-cyan)}
+  .ticks{display:flex;justify-content:space-between;margin-top:8px;font-family:'Press Start 2P';font-size:9px;color:var(--dim)}
+  .ticks span{cursor:pointer;padding:2px}
+  .ticks span.on{color:var(--yellow);text-shadow:0 0 8px var(--yellow)}
+
+  .seg{display:flex;gap:8px;flex-wrap:wrap}
+  .seg button{font-family:'Press Start 2P';font-size:9px;padding:8px 11px;border-radius:6px;background:#0a0e28;color:var(--dim);border:1px solid var(--panel-line);cursor:pointer;transition:.12s}
+  .seg button:hover{color:var(--ink);border-color:var(--cyan)}
+  .seg button.on{color:#03121a;background:var(--cyan);border-color:var(--cyan);box-shadow:var(--glow-cyan)}
+  .seg.width button.on{background:var(--yellow);border-color:var(--yellow);box-shadow:0 0 12px rgba(255,225,77,.6)}
+
+  /* stat gauges */
+  .gauges{display:flex;flex-direction:column;gap:12px}
+  .gauge{background:#080b22;border:1px solid var(--panel-line);border-radius:8px;padding:11px 14px}
+  .gauge .top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:7px}
+  .gauge .name{font-family:'Press Start 2P';font-size:10px}
+  .gauge.impala .name{color:var(--orange)}.gauge.impoola .name{color:var(--blue)}
+  .gauge .tagword{font-family:'Press Start 2P';font-size:8px;padding:3px 6px;border-radius:4px}
+  .bar{height:15px;border-radius:5px;background:#161a3a;overflow:hidden;position:relative}
+  .bar .fill{height:100%;width:10%;border-radius:5px;transition:width .28s cubic-bezier(.3,1.2,.5,1)}
+  .gauge.impala .fill{background:linear-gradient(90deg,#ff7a00,#ffb454);box-shadow:0 0 12px rgba(255,140,0,.5)}
+  .gauge.impoola .fill{background:linear-gradient(90deg,#2f6bff,#59d4ff);box-shadow:0 0 12px rgba(61,123,255,.5)}
+  .gauge .readout{display:flex;justify-content:space-between;margin-top:8px;font-family:'VT323',monospace;font-size:19px}
+  .gauge .readout .val{color:#fff}
+  .gauge .readout .lbl{color:var(--dim)}
+  .scorepill{font-family:'Press Start 2P';font-size:12px}
+  .vs{text-align:center;font-family:'Press Start 2P';font-size:10px;color:var(--magenta);margin:1px 0}
+
+  /* ---------- GAME ---------- */
+  .game-grid{display:grid;grid-template-columns:1fr 300px;gap:26px;margin-top:34px;align-items:start}
+  #game{display:block;width:100%;aspect-ratio:1/1;background:#000;image-rendering:pixelated;border-radius:10px}
+  .game-hud{display:flex;justify-content:space-between;font-family:'Press Start 2P';font-size:11px;padding:12px 16px;border-bottom:1px solid var(--panel-line)}
+  .game-hud .score{color:var(--green)}
+  .game-hud .lives{color:var(--red)}
+  .game-side{display:flex;flex-direction:column;gap:18px}
+  .game-side p{font-size:14.5px;color:var(--dim)}
+  .startoverlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(3,5,15,.82);z-index:5;text-align:center;gap:18px;border-radius:10px;cursor:pointer}
+  .startoverlay .big{font-family:'Press Start 2P';font-size:15px;color:var(--yellow);text-shadow:0 0 10px var(--yellow);animation:flicker 2s infinite}
+  .startoverlay .small{font-family:'VT323';font-size:20px;color:var(--dim);max-width:340px}
+  .gamewrap{position:relative}
+  .keyhint{font-family:'VT323';font-size:18px;color:var(--dim);text-align:center;margin-top:10px}
+  kbd{font-family:'Press Start 2P';font-size:9px;background:#0a0e28;border:1px solid var(--panel-line);border-bottom-width:3px;border-radius:4px;padding:4px 6px;color:var(--ink)}
+
+  /* ---------- NATIVE CHARTS ---------- */
+  .chart-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:20px;margin-top:20px}
+  .chart-card{padding:18px 18px 16px}
+  .chart-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:7px;flex-wrap:wrap}
+  .chart-title{font-family:'Press Start 2P';font-size:10px;color:var(--cyan);text-shadow:0 0 8px rgba(34,227,255,.4)}
+  .chart-sub{font-family:'VT323';font-size:16px;color:var(--dim)}
+  .chart-host{width:100%}
+  .chart-host svg{width:100%;height:auto;display:block;overflow:visible}
+  .chart-note{font-family:'VT323';font-size:16.5px;color:var(--dim);margin-top:9px;line-height:1.2}
+  .chart-card.span2{grid-column:1 / -1;max-width:780px;margin-left:auto;margin-right:auto;width:100%}
+  .hook-card{max-width:560px;margin:14px auto 0;padding:16px 18px 14px;
+    box-shadow:0 0 0 1px rgba(0,0,0,.4),inset 0 0 40px rgba(10,14,45,.6),0 0 34px rgba(34,227,255,.14)}
+  .hook-card .chart-title{font-size:12px}
+  .ax-label{font-family:'Press Start 2P';font-size:7px;fill:var(--dim)}
+  .ax-tick{font-family:'VT323';font-size:14px;fill:var(--dim)}
+  .grid-ln{stroke:#1c2450;stroke-width:1}
+  .axis-ln{stroke:#33407e;stroke-width:1.5}
+  .dot{cursor:pointer;transition:r .1s}
+  .dot:hover{r:7}
+  .ctip{font-family:'VT323';font-size:15px;fill:#fff}
+  .clegend{font-family:'Press Start 2P';font-size:8px}
+  .cbar{transition:height .3s,y .3s}
+
+  /* ---------- AGENT VISION ---------- */
+  .vision-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:22px;margin-top:34px}
+  .visioncard{padding:16px}
+  .vpair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .vpair figure{margin:0}
+  .vpair img{width:100%;aspect-ratio:1/1;object-fit:cover;image-rendering:pixelated;border-radius:6px;border:1px solid var(--panel-line);display:block}
+  .vpair figcaption{font-family:'Press Start 2P';font-size:8px;color:var(--dim);text-align:center;margin-top:7px}
+  .vhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .vhead .nm{font-family:'Press Start 2P';font-size:11px}
+  .visioncard.impala .nm{color:var(--orange)}.visioncard.impoola .nm{color:var(--blue)}
+  .vtoggle{display:flex;gap:6px}
+  .vtoggle button{font-family:'Press Start 2P';font-size:8px;padding:6px 8px;border-radius:5px;background:#0a0e28;color:var(--dim);border:1px solid var(--panel-line);cursor:pointer}
+  .vtoggle button.on{color:#03121a;background:var(--yellow);border-color:var(--yellow)}
+  .vnote{font-family:'VT323';font-size:18px;color:var(--dim);margin-top:12px;line-height:1.2}
+
+  /* ---------- SCOREBOARD (findings) ---------- */
+  .board{margin-top:20px;display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  .rowscore{background:#080b22;border:1px solid var(--panel-line);border-left:4px solid var(--cyan);border-radius:8px;padding:20px 22px}
+  .rowscore .rq{font-family:'Press Start 2P';font-size:10px;color:var(--magenta);margin-bottom:9px}
+  .rowscore h3{font-size:16px;color:#fff;margin-bottom:7px}
+  .rowscore p{font-size:14.5px;color:var(--dim)}
+  .meganum{font-family:'Press Start 2P';font-size:clamp(30px,7vw,60px);color:var(--yellow);text-align:center;
+    text-shadow:0 0 16px rgba(255,225,77,.6);margin:10px 0 4px}
+  .megasub{text-align:center;font-family:'VT323';font-size:22px;color:var(--dim)}
+
+  /* figure blocks */
+  figure.fig{max-width:640px;margin:14px auto 0}
+  figure.fig img{width:100%;border-radius:10px;border:1px solid var(--panel-line);background:#fff;display:block}
+  figure.fig figcaption{font-size:13.5px;color:var(--dim);margin-top:12px;text-align:left}
+  .callouts{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:14px}
+  .callout{flex:1 1 240px;max-width:320px;background:#080b22;border:1px solid var(--panel-line);border-radius:8px;padding:17px 20px}
+  .callout .ic{font-size:22px}.callout h4{font-size:15px;margin:8px 0 6px;color:#fff}.callout p{font-size:14px;color:var(--dim)}
+
+  /* terminal / bibtex */
+  .term{max-width:820px;margin:30px auto 0;background:#02030a;border:1px solid var(--panel-line);border-radius:10px;overflow:hidden}
+  .term .bar{display:flex;gap:7px;padding:11px 14px;border-bottom:1px solid var(--panel-line);align-items:center}
+  .term .bar i{width:11px;height:11px;border-radius:50%;display:block}
+  .term .bar .t{font-family:'VT323';font-size:16px;color:var(--dim);margin-left:8px}
+  .term pre{padding:18px 20px;overflow-x:auto;font-family:'VT323',monospace;font-size:17px;color:var(--green);line-height:1.35}
+  .copybtn{margin-left:auto;font-family:'Press Start 2P';font-size:8px;background:#0a0e28;color:var(--dim);border:1px solid var(--panel-line);border-radius:5px;padding:6px 9px;cursor:pointer}
+  .copybtn:hover{color:var(--cyan);border-color:var(--cyan)}
+
+  footer{padding:56px 22px 70px;text-align:center;color:var(--dim);font-family:'VT323';font-size:18px;border-top:1px solid var(--panel-line);margin-top:40px}
+  footer a{margin:0 8px}
+
+  @media(max-width:860px){
+    .dial-grid,.game-grid,.vision-grid,.board,.chart-grid{grid-template-columns:1fr}
+    .game-grid{gap:18px}
+    section{padding:54px 0}
+  }
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+
+<!-- ============ FIXED TOP BAR ============ -->
+<header id="topbar">
+  <span class="brand">HIGHER&nbsp;RESOLUTION</span>
+  <nav class="navlinks">
+    <a class="navlink" href="#hook">SCALING</a>
+    <a class="navlink" href="#dial">RESOLUTION</a>
+    <a class="navlink" href="#vision">SALIENCY</a>
+    <a class="navlink" href="#how">ARCHITECTURE</a>
+    <a class="navlink" href="#results">RESULTS</a>
+    <a class="navlink" href="#games">GAMES</a>
+    <a class="navlink" href="#cite">CITE</a>
+  </nav>
+</header>
+
+<main>
+
+<!-- ============ HERO ============ -->
+<header class="hero">
+  <div class="badge">◆ TMLR 2026</div>
+  <h1 class="title">HIGHER RESOLUTION<span class="l2">BETTER GENERALIZATION</span></h1>
+  <div class="subtitle">Unlocking <span class="hl">Visual Scaling</span> in Deep Reinforcement Learning</div>
+  <div class="authors">
+    <a href="https://scholar.google.com/citations?user=2ttMbLQAAAAJ&hl=en" target="_blank" rel="noopener">R. Trumpp</a><span class="star">*</span> &nbsp;
+    <a href="https://scholar.google.com/citations?user=FpSkrNMAAAAJ&hl=en" target="_blank" rel="noopener">Ö. V. Çağatan</a><span class="star">*</span> &nbsp;
+    <a href="https://scholar.google.com/citations?user=5sL0xZ4AAAAJ&hl=en" target="_blank" rel="noopener">B. Akgün</a> &nbsp;
+    <a href="https://scholar.google.com/citations?user=Jbo1MqwAAAAJ&hl=en" target="_blank" rel="noopener">M. Caccamo</a>
+  </div>
+  <div class="affil">TU Munich &nbsp;·&nbsp; Koç University &nbsp;·&nbsp; KUIS AI Center &nbsp;&nbsp;<span class="star">*</span>equal</div>
+  <div class="btns">
+    <a class="arcbtn primary" href="https://arxiv.org/abs/2605.10546" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5"/></svg>PAPER</a>
+    <a class="arcbtn" href="https://openreview.net/forum?id=xNm5W5Widp" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24"><path d="M12 5c-5 0-9 4.5-9 7s4 7 9 7 9-4.5 9-7-4-7-9-7zm0 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg>OPENREVIEW</a>
+    <a class="arcbtn" href="https://github.com/raphajaner/procgen-hd" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24"><path d="M7 8h10a4 4 0 0 1 4 4v3a3 3 0 0 1-5.4 1.8L14 15H10l-1.6 1.8A3 3 0 0 1 3 15v-3a4 4 0 0 1 4-4zm-.5 3v1.5H5V14h1.5v1.5H8V14h1.5v-1.5H8V11H6.5zM16 11.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>PROCGEN-HD</a>
+    <a class="arcbtn" href="https://github.com/raphajaner/visual-scaling-drl" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24"><path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.2.8-.5v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17 5.1 18 5.4 18 5.4c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.6.8.5 4.6-1.5 7.9-5.8 7.9-10.9C23.5 5.7 18.3.5 12 .5z"/></svg>TRAINING CODE</a>
+  </div>
+  <div class="scrollcue">▼ SCROLL TO EXPLORE ▼</div>
+</header>
+
+<!-- ============ THE HOOK · STARPILOT TO 256 ============ -->
+<section id="hook">
+  <div class="wrap">
+    <div class="kick">▶ THE HEADLINE</div>
+    <h2 class="sec">PUSH IT TO 256²</h2>
+    <p class="sec-intro">On Starpilot (hard-generalization), Impoola's held-out test IQM rises with input resolution, <b style="color:var(--blue)">0.25 at 64² to 0.74 at 224²</b>. Only the resolution changes; architecture and training are fixed.</p>
+    <div class="panel chart-card hook-card">
+      <div class="chart-head"><span class="chart-title">STARPILOT · SCALING TO 256²</span><span class="chart-sub">Impoola · τ=2 · hard generalization</span></div>
+      <div class="chart-host" id="chart_starpilot"></div>
+      <div class="chart-note" style="text-align:center">Test (solid) and training (dashed) curves stay close, so the improvement reflects generalization rather than overfitting. From the appendix scaling experiment (Impoola, τ=2).</div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ============ RESOLUTION DIAL ============ -->
+<section id="dial">
+  <div class="wrap">
+    <div class="kick">▶ PLAYER 1 · THE RESOLUTION DIAL</div>
+    <h2 class="sec">RESOLUTION vs COST</h2>
+    <p class="sec-intro">The Procgen-HD renders at each evaluated resolution. Higher resolution inflates Impala's parameter count (its flatten layer) but not Impoola's. At τ=2, Impoola's score rises with resolution while Impala's stays flat.</p>
+
+    <div class="dial-grid">
+      <!-- SCREEN -->
+      <div class="panel screen-wrap">
+        <div class="crt">
+          <span class="screen-tag" id="gameTag">STARPILOT</span>
+          <span class="screen-res" id="resTag">64²</span>
+          <img id="dialImg" src="static/frames/starpilot_64.png" alt="Procgen-HD frame at the selected resolution">
+        </div>
+        <div class="dial-caption" id="dialCap"></div>
+      </div>
+
+      <!-- CONTROLS -->
+      <div class="panel controls">
+        <div class="slider-row">
+          <span class="ctl-label">◄ INPUT RESOLUTION ►</span>
+          <input id="resSlider" type="range" min="0" max="4" step="1" value="1">
+          <div class="ticks" id="ticks">
+            <span data-i="0">48</span><span data-i="1" class="on">64</span><span data-i="2">80</span><span data-i="3">96</span><span data-i="4">112</span>
+          </div>
+        </div>
+
+        <div>
+          <span class="ctl-label">GAME (Procgen-HD)</span>
+          <div class="seg" id="gameSeg">
+            <button data-g="starpilot" class="on">STARPILOT</button>
+            <button data-g="bigfish">BIGFISH</button>
+            <button data-g="dodgeball">DODGEBALL</button>
+            <button data-g="maze">MAZE</button>
+            <button data-g="heist">HEIST</button>
+          </div>
+        </div>
+
+        <div>
+          <span class="ctl-label">NETWORK WIDTH · τ</span>
+          <div class="seg width" id="widthSeg">
+            <button data-w="2" class="on">τ=2</button>
+            <button data-w="3">τ=3</button>
+            <button data-w="4">τ=4</button>
+          </div>
+        </div>
+
+        <div class="gauges">
+          <div class="gauge impala">
+            <div class="top"><span class="name">◆ IMPALA</span><span class="tagword" id="impalaTag" style="background:#3a2a10;color:var(--orange)">FLATTEN</span></div>
+            <div class="bar"><div class="fill" id="impalaBar"></div></div>
+            <div class="readout"><span class="lbl">params <span class="val" id="impalaP">3.6M</span></span><span class="scorepill" style="color:var(--orange)" id="impalaS">0.51</span></div>
+          </div>
+          <div class="vs">VS</div>
+          <div class="gauge impoola">
+            <div class="top"><span class="name">◆ IMPOOLA</span><span class="tagword" id="impoolaTag" style="background:#0d2038;color:var(--blue)">GAP · LOCKED</span></div>
+            <div class="bar"><div class="fill" id="impoolaBar"></div></div>
+            <div class="readout"><span class="lbl">params <span class="val" id="impoolaP">1.6M</span></span><span class="scorepill" style="color:var(--blue)" id="impoolaS">0.68</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ============ AGENT VISION ============ -->
+<section id="vision">
+  <div class="wrap">
+    <div class="kick">▶ BONUS STAGE · X-RAY MODE</div>
+    <h2 class="sec">WHERE THE AGENT LOOKS</h2>
+    <p class="sec-intro">Gradient saliency marks the input pixels that most affect the policy on Starpilot. At higher resolution, Impoola's attention concentrates on the agent and nearby projectiles, while Impala's stays spread across the frame. Toggle 64² and 112².</p>
+
+    <div class="vision-grid">
+      <div class="panel visioncard impoola">
+        <div class="vhead"><span class="nm">◆ IMPOOLA · GAP</span>
+          <div class="vtoggle" data-arch="impoola"><button data-r="64">64²</button><button data-r="112" class="on">112²</button></div></div>
+        <div class="vpair">
+          <figure><img id="impoola_orig" src="static/frames/sal_impoola_112_orig.png" alt="Starpilot observation"><figcaption>OBSERVATION</figcaption></figure>
+          <figure><img id="impoola_policy" src="static/frames/sal_impoola_112_policy.png" alt="Impoola policy saliency mask"><figcaption>POLICY ATTENTION</figcaption></figure>
+        </div>
+        <div class="vnote">Policy-mask sparsity rises from 0.72 to 0.82 with resolution: attention becomes more <b style="color:var(--blue)">localized</b>.</div>
+      </div>
+
+      <div class="panel visioncard impala">
+        <div class="vhead"><span class="nm">◆ IMPALA · FLATTEN</span>
+          <div class="vtoggle" data-arch="impala"><button data-r="64">64²</button><button data-r="112" class="on">112²</button></div></div>
+        <div class="vpair">
+          <figure><img id="impala_orig" src="static/frames/sal_impala_112_orig.png" alt="Starpilot observation"><figcaption>OBSERVATION</figcaption></figure>
+          <figure><img id="impala_policy" src="static/frames/sal_impala_112_policy.png" alt="Impala policy saliency mask"><figcaption>POLICY ATTENTION</figcaption></figure>
+        </div>
+        <div class="vnote">Sparsity stays roughly constant; the added detail is <b style="color:var(--orange)">not used</b>.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ============ HOW IT WORKS ============ -->
+<section id="how">
+  <div class="wrap">
+    <div class="kick">▶ UNDER THE HOOD</div>
+    <h2 class="sec">ONE LAYER DECIDES EVERYTHING</h2>
+    <p class="sec-intro">Both encoders use the same ResNet backbone and differ only in how the final feature map becomes a vector: Impala flattens it, <a href="https://rlj.org/papers/trumpp2025impoola" target="_blank" rel="noopener">Impoola (RLC 2025)</a> applies global average pooling. That choice determines how parameter count scales with resolution.</p>
+    <figure class="fig">
+      <img src="static/images/architecture.png" alt="Impala flattens the feature map so its Linear layer grows quadratically with resolution; Impoola applies global average pooling for a constant-size vector.">
+      <figcaption><b style="color:var(--orange)">Impala (top)</b> <code>Flatten</code>s the feature map, so the <code>Linear</code> projection grows quadratically with resolution. <b style="color:var(--blue)">Impoola (bottom)</b> applies <code>GAP</code>, a fixed-size vector, constant parameters. <span style="color:var(--dim)">Adapted from the Impoola paper (<a href="https://rlj.org/papers/trumpp2025impoola" target="_blank" rel="noopener">Trumpp et al., RLC 2025</a> · <a href="https://github.com/raphajaner/impoola" target="_blank" rel="noopener">GitHub repo</a>).</span></figcaption>
+    </figure>
+    <div class="callouts">
+      <div class="callout"><h4>Real generalization</h4><p>Gains show up on held-out test levels, not training; the standard (64,64) rendering was discarding useful detail.</p></div>
+      <div class="callout"><h4>Fewer dormant neurons</h4><p>Impala accumulates inactive neurons as resolution grows; Impoola keeps its capacity alive.</p></div>
+      <div class="callout"><h4><a href="https://github.com/raphajaner/procgen-hd" target="_blank" rel="noopener" style="color:#fff">Procgen-HD, released →</a></h4><p>An open-source, configurable-resolution Procgen, identical game logic, tunable pixels.</p></div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ============ RESULTS (native charts) ============ -->
+<section id="results">
+  <div class="wrap">
+    <div class="kick">▶ THE SCOREBOARD · LIVE PLOTS</div>
+    <h2 class="sec">HOW IT SCALES</h2>
+    <p class="sec-intro">All values are from the paper's data. <span style="color:var(--orange)">Impala</span> is dashed, <span style="color:var(--blue)">Impoola</span> solid; marker shape denotes width (τ=2 circle, τ=3 square, τ=4 diamond). Hover a point for its value.</p>
+
+    <div class="chart-grid">
+      <div class="panel chart-card">
+        <div class="chart-head"><span class="chart-title">AGGREGATE IQM · 16 games</span><span class="chart-sub">τ = 2 / 3 / 4 · test IQM</span></div>
+        <div class="chart-host" id="chart_agg"></div>
+        <div class="chart-note">Impoola's aggregate test IQM increases with resolution at every width; Impala's stays near 0.5. Best-configuration gap: <b style="color:var(--yellow)">+28%</b> relative.</div>
+      </div>
+      <div class="panel chart-card">
+        <div class="chart-head"><span class="chart-title">PARAMETER COST</span><span class="chart-sub">total params vs resolution · τ = 2 / 3 / 4</span></div>
+        <div class="chart-host" id="chart_params"></div>
+        <div class="chart-note">Impala's parameter count grows with resolution (up to <b style="color:var(--orange)">~8M</b> at τ=4) because of its <code>Flatten</code> layer; Impoola's stays constant under <code>GAP</code>.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PER-GAME BARS ============ -->
+<section id="games">
+  <div class="wrap">
+    <div class="kick">▶ THE SCOREBOARD · BY GAME</div>
+    <h2 class="sec">WHO BENEFITS MOST</h2>
+    <p class="sec-intro">Impoola's test-score gain from 64² to 112² (τ=2), per environment. The largest gains are in games that need fine spatial detail (Starpilot, Maze, Heist); games dominated by dynamics (Coinrun, Chaser) change little or slightly decrease.</p>
+    <div class="chart-grid">
+      <div class="panel chart-card span2">
+        <div class="chart-head"><span class="chart-title">IMPOOLA GAIN · 64²→112²</span><span class="chart-sub">τ=2 · all 16 games</span></div>
+        <div class="chart-host" id="chart_games"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ============ SCOREBOARD ============ -->
+<section id="findings">
+  <div class="wrap">
+    <div class="kick">▶ HIGH SCORES</div>
+    <h2 class="sec">FINAL RESULTS</h2>
+    <div class="meganum">+28%</div>
+    <div class="megasub">Best Impoola (0.674, τ4·112²) over best Impala (0.527, τ4·80²) in aggregate test IQM: a relative +28%, not a per-game average.</div>
+    <div class="board">
+      <div class="rowscore"><div class="rq">RQ1 · PERFORMANCE</div><h3>Higher resolution helps, if you can use it</h3><p>Impoola climbs steadily with resolution across every width; Impala plateaus and benefits more from width than pixels.</p></div>
+      <div class="rowscore"><div class="rq">RQ2 · GENERALIZATION</div><h3>The gains are genuine</h3><p>Training is saturated, so improvements appear on unseen test levels; the train-test gap shrinks with resolution.</p></div>
+      <div class="rowscore"><div class="rq">RQ3 · ROBUSTNESS</div><h3>It holds across regimes</h3><p>In the hard track both architectures improve; below 64² everything degrades. 64² is a threshold, not a floor.</p></div>
+      <div class="rowscore"><div class="rq">RQ4 · WHERE</div><h3>Small, distant objects win most</h3><p>Starpilot, Maze, Leaper, Heist, and Bigfish leap; games driven by dynamics (Coinrun, Chaser) plateau.</p></div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ============ CITE ============ -->
+<section id="cite">
+  <div class="wrap">
+    <div class="kick">▶ CONTINUE?</div>
+    <h2 class="sec">CITE THIS PAPER</h2>
+    <div class="term">
+      <div class="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i><span class="t">bibtex · visual-scaling-drl (TMLR 2026)</span><button class="copybtn" onclick="copyBib(this,'bib')">COPY</button></div>
+<pre id="bib">@article{trumpp2026higher,
+  title   = {Higher Resolution, Better Generalization: Unlocking
+             Visual Scaling in Deep Reinforcement Learning},
+  author  = {Trumpp, Raphael and {\c{C}}a{\u{g}}atan, {\"O}mer Veysel
+             and Akg{\"u}n, Bar{\i}{\c{s}} and Caccamo, Marco},
+  journal = {Transactions on Machine Learning Research},
+  year    = {2026},
+  url     = {https://openreview.net/forum?id=xNm5W5Widp}
+}</pre>
+    </div>
+
+    <p class="sec-intro" style="margin-top:28px;font-size:15px">If you also use the <b style="color:var(--blue)">Impoola</b> encoder (<a href="https://rlj.org/papers/trumpp2025impoola" target="_blank" rel="noopener">RLC / RLJ 2025 paper</a> · <a href="https://github.com/raphajaner/impoola" target="_blank" rel="noopener">github.com/raphajaner/impoola</a>), please cite:</p>
+    <div class="term" style="margin-top:16px">
+      <div class="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i><span class="t">bibtex · impoola (RLJ 2025)</span><button class="copybtn" onclick="copyBib(this,'bib-impoola')">COPY</button></div>
+<pre id="bib-impoola">@article{trumpp2025impoola,
+  title   = {Impoola: {T}he Power of Average Pooling for
+             Image-based Deep Reinforcement Learning},
+  author  = {Trumpp, Raphael and Sch{\"a}fftlein, Ansgar
+             and Theile, Mirco and Caccamo, Marco},
+  journal = {Reinforcement Learning Journal},
+  volume  = {6},
+  pages   = {1025--1047},
+  year    = {2025},
+  url     = {https://rlj.org/papers/trumpp2025impoola}
+}</pre>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="pixel" style="font-size:10px;color:var(--dim);margin-bottom:16px">GAME OVER · THANKS FOR PLAYING</div>
+  <a href="https://arxiv.org/abs/2605.10546" target="_blank" rel="noopener">arXiv</a>·
+  <a href="https://openreview.net/forum?id=xNm5W5Widp" target="_blank" rel="noopener">OpenReview</a>·
+  <a href="https://github.com/raphajaner/procgen-hd" target="_blank" rel="noopener">Procgen-HD</a>·
+  <a href="https://github.com/raphajaner/visual-scaling-drl" target="_blank" rel="noopener">Training code</a>·
+  <a href="https://rlj.org/papers/trumpp2025impoola" target="_blank" rel="noopener">Impoola (RLC 2025)</a>·
+  <a href="https://github.com/raphajaner/impoola" target="_blank" rel="noopener">Impoola repo</a>
+  <div style="margin-top:12px">Transactions on Machine Learning Research · 2026</div>
+</footer>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
